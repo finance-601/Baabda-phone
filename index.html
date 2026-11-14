@@ -160,6 +160,7 @@ function render() {
   if (view.name === 'budgets') return renderBudgets(app);
   if (view.name === 'more') return renderMore(app);
   if (view.name === 'paste') return renderPaste(app);
+  if (view.name === 'send') return renderSend(app);
   renderHome(app);
 }
 
@@ -396,6 +397,9 @@ function renderForm(app) {
 }
 
 // ---------------------------------------------------------------- send to the Mac (a signed file)
+// Step 1 (tap "Send"): the entries are signed and the file is prepared. Step 2: a second tap shares it straight away
+// (phones only allow sharing directly from a tap). The file is plain text (.txt), a type every phone may share.
+let prepared = null;
 async function sendFile() {
   const entries = S.outbox.filter(e => e.status === 'waiting' || e.status === 'sent');
   if (!entries.length) return;
@@ -404,16 +408,46 @@ async function sendFile() {
   const hk = await crypto.subtle.importKey('raw', new TextEncoder().encode(S.key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = b64url(await crypto.subtle.sign('HMAC', hk, new TextEncoder().encode(payload)));
   const stamp = exportedAt.slice(0, 16).replace('T', ' ').replace(':', '-');
-  const file = new File([JSON.stringify({ format: 'baabda-phone-outbox', version: 2, device: { id: S.deviceId, name: S.deviceName }, exportedAt, payload, sig })],
-    `Baabda phone entries ${stamp}.json`, { type: 'application/json' });
-  try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Baabda phone entries' });
-    else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); }
-  } catch (err) { if (err.name === 'AbortError') return; flash = { tone: 'bad', text: 'Could not share the file: ' + err.message }; render(); return; }
-  for (const e of entries) e.status = 'sent';
+  const text = JSON.stringify({ format: 'baabda-phone-outbox', version: 2, device: { id: S.deviceId, name: S.deviceName }, exportedAt, payload, sig });
+  const name = `Baabda phone entries ${stamp}.txt`;
+  prepared = { keys: entries.map(e => e.key), text, name, file: new File([text], name, { type: 'text/plain' }) };
+  view = { name: 'send' }; render();
+}
+async function markSent(how) {
+  const keys = new Set(prepared.keys);
+  for (const e of S.outbox) if (keys.has(e.key)) e.status = 'sent';
   await save();
-  flash = { tone: 'ok', text: `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} sent. On the Mac, download the file and they are recorded by themselves.` };
-  render();
+  const n = prepared.keys.length; prepared = null;
+  flash = { tone: 'ok', text: how === 'message'
+    ? `${n} entr${n === 1 ? 'y' : 'ies'} sent as a message. On the Mac: Settings › Phones › paste the message in “Paste phone entries”.`
+    : how === 'saved'
+      ? `File saved in the phone’s Downloads. Send it to yourself (WhatsApp › attach › Document), then download it on the Mac.`
+      : `${n} entr${n === 1 ? 'y' : 'ies'} sent. On the Mac, download the file — it is recorded by itself.` };
+  view = { name: 'home' }; render();
+}
+function renderSend(app) {
+  if (!prepared) { view = { name: 'home' }; return render(); }
+  const n = prepared.keys.length;
+  const canFile = !!(navigator.canShare && navigator.canShare({ files: [prepared.file] }));
+  const canText = !!navigator.share;
+  app.innerHTML = `<button id="back">‹ Back</button><h1>Send ${n} entr${n === 1 ? 'y' : 'ies'} to the Mac</h1>
+  <div class="card">
+    ${canFile ? `<button class="primary wide" id="sfile">Share the file (WhatsApp, email…)</button>
+      <p class="small muted" style="margin:8px 0 14px">Choose WhatsApp › your own chat. On the Mac, download the file: it is recorded by itself.</p>` : ''}
+    ${canText ? `<button class="wide${canFile ? '' : ' primary'}" id="stext">Send as a message instead</button>
+      <p class="small muted" style="margin:8px 0 14px">Sends the entries as a text message. On the Mac, copy the message and paste it in Settings › Phones › “Paste phone entries”.</p>` : ''}
+    <button class="wide" id="ssave">Save the file on the phone</button>
+    <p class="small muted" style="margin:8px 0 0">Saves it in Downloads, to attach in WhatsApp or email yourself.</p>
+    <div id="msg"></div>
+  </div>`;
+  $('#back').onclick = () => { prepared = null; view = { name: 'home' }; render(); };
+  const fail = err => { if (err && err.name === 'AbortError') return; $('#msg').innerHTML = `<div class="alert bad" style="margin-top:12px">That did not work on this phone (${esc(err && err.message || 'blocked')}). Try another button below.</div>`; };
+  if ($('#sfile')) $('#sfile').onclick = () => { navigator.share({ files: [prepared.file], title: prepared.name }).then(() => markSent('file'), fail); };
+  if ($('#stext')) $('#stext').onclick = () => { navigator.share({ text: prepared.text }).then(() => markSent('message'), fail); };
+  $('#ssave').onclick = () => {
+    try { const a = document.createElement('a'); a.href = URL.createObjectURL(prepared.file); a.download = prepared.name; document.body.appendChild(a); a.click(); a.remove(); markSent('saved'); }
+    catch (err) { fail(err); }
+  };
 }
 
 // ---------------------------------------------------------------- start

@@ -1,6 +1,6 @@
 // Keeps the phone app available with no connection. It tries for a fresh copy of the app (to get updates)
 // and falls back to the copy kept on the phone. The app itself never sends anything anywhere.
-const CACHE = 'bf-phone-v2';
+const CACHE = 'bf-phone-v3';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 const url = p => new URL(p, self.registration.scope).href;
 
