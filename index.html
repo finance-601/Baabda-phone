@@ -286,6 +286,7 @@ function renderDashboard(app) {
     ${pend.USD || pend.LBP ? `<div class="note">Includes this phone's entries not yet on the Mac: ${[pend.USD && fmt(pend.USD, 'USD'), pend.LBP && fmt(pend.LBP, 'LBP')].filter(Boolean).join(' · ')}</div>` : ''}
     <div class="note">Mac figures as of ${esc(when(S.lastUpdate))}</div>
   </div>
+  ${!month ? `<div class="nudge"><div style="flex:1"><strong>Events and this month's figures are missing</strong><div class="small muted">The figures on this phone came from an older Mac version. On the Mac: install update 3.6, then Settings › Phones › Send update. Copy the link and paste it here in More › Paste update from the Mac (don't tap the link — that opens Safari, not this app).</div></div></div>` : ''}
   ${toSend || failed ? `<div class="nudge"><div class="n">${toSend || failed}</div><div style="flex:1"><strong>${failed ? `${failed} refused by the Mac` : `${toSend} entr${toSend === 1 ? 'y' : 'ies'} to send`}</strong><div class="small muted">${failed ? 'Correct and send again' : 'Not yet on the Mac'}</div></div><button class="primary" id="goRecord" style="min-height:42px;padding:0 14px">${failed ? 'Review' : 'Send'}</button></div>` : ''}
   ${month ? `<h3>${esc(monthName)}</h3>
   <div class="tiles">
@@ -303,7 +304,7 @@ function renderDashboard(app) {
       ${p != null ? `<div class="bar"><i class="${barCls(p)}" style="width:${Math.min(p, 100)}%"></i></div><div class="small muted" style="margin-top:6px">${fmt(x.spentCents / 100, 'USD')} of ${fmt(x.approvedCents / 100, 'USD')} · ${fmt((x.approvedCents - x.spentCents) / 100, 'USD')} left</div>` : `<div class="small muted">${fmt(x.spentCents / 100, 'USD')} spent</div>`}</div>`; }).join('')}
     ${budgets.length > topBudgets.length ? `<button class="link" id="allBudgets" style="margin-top:8px">All ${budgets.length} committees</button>` : ''}</div>` : ''}
   ${(snap.holdings || []).length ? `<h3>Advances & deposits out</h3><div class="card">${snap.holdings.map(h => `<div class="item"><div class="row"><strong>${esc(h.holder)}</strong><span>${fmt(minorToMain(h.outstandingMinor, h.currency), h.currency)}</span></div><div class="small muted">${h.kind === 'advance' ? 'Advance' : 'Deposit'}${h.purpose ? ' · ' + esc(h.purpose) : ''}</div></div>`).join('')}</div>` : ''}
-  ${!month ? `<div class="card small muted">Paste an update from the Mac (More › Update from the Mac) to see this month's figures and events here.</div>` : ''}`;
+  `;
   $('#lock').onclick = lock;
   if ($('#goRecord')) $('#goRecord').onclick = () => { view = { name: 'record' }; render(); window.scrollTo(0, 0); };
   if ($('#allBudgets')) $('#allBudgets').onclick = () => { view = { name: 'budgets' }; render(); };
